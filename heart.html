@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Секретное сообщение</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace;color:#eee}
+#s{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 22px;font-size:14px;line-height:2;cursor:pointer;z-index:1}
+#s .r{color:#d6204e}#s .g{color:#3ddc6c;font-weight:700}
+#s button{font:700 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:#fff;background:#c4002f;border:1px solid #ff3d6a;border-radius:3px;padding:14px 24px;margin:22px 0 14px;cursor:pointer;animation:p 1.6s infinite}
+#s small{color:#888;font-size:11px}
+@keyframes p{50%{background:#80001f}}
+canvas{display:block;width:100%;height:100%}
+</style>
+<div id="s">
+<div class="r">[system] Initializing heart.PROTOCOL_v2.0...</div>
+<div>[status] <span class="g">READY</span></div>
+<p><i>&gt; Секретное сообщение для тебя, открой его</i></p>
+<button>🔒 СЕКРЕТНОЕ СООБЩЕНИЕ</button>
+<small>(или просто нажми в любом месте)</small>
+</div>
+<canvas id="c" role="img" aria-label="Сердце из слов «я тебя люблю» на разных языках"></canvas>
+<script>
+const WORDS=['Я тебя люблю','Я тебе кохаю','I love you','Te amo','Ti amo',"Je t'aime",'Ich liebe dich','Eu te amo','Kocham cię','Seni seviyorum','Jag älskar dig','Ik hou van jou','Aku cinta kamu','Anh yêu em',"Σ' αγαπώ",'愛してる','我爱你','사랑해','ฉันรักเธอ','मैं तुमसे प्यार करता हूँ'];
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let W,H,items=[],start=null;
+// shuffled deck so neighbours differ
+let deck=[];const word=()=>{if(!deck.length)deck=[...WORDS].sort(()=>Math.random()-.5);return deck.pop()};
+function build(){
+  const d=Math.min(devicePixelRatio||1,3);
+  W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  const S=Math.min(W*.86/32,H*.82/29),cx=W/2;
+  const P=[];
+  for(let i=0;i<=1200;i++){const t=i/1200*Math.PI*2;
+    P.push([cx+16*Math.sin(t)**3*S, H*.47-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)+2.5)*S]);}
+  const inside=(x,y)=>{let r=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[a,b]=P[i],[c,e]=P[j];if((b>y)!=(e>y)&&x<(c-a)*(y-b)/(e-b)+a)r=!r}return r};
+  items=[];
+  const slots=[];
+  const free=(x,y,w,h)=>!slots.some(o=>Math.abs(o.x-x)<(o.w+w)/2+2&&Math.abs(o.y-y)<(o.h+h)/2+1);
+  // every word on the right has a twin slot on the left
+  function add(x,y,w,h,delay){
+    if(x<cx+w/2+1||!free(x,y,w,h))return false;
+    slots.push({x,y,w,h});
+    for(const[px,d]of[[x,delay],[2*cx-x,delay+(delay<3?2.8:0)]]){
+      let t,fs;g.font=`700 ${h}px -apple-system,Helvetica,Arial,sans-serif`;
+      for(let j=0;j<40;j++){t=word();fs=h*Math.min(1,w/g.measureText(t).width);if(fs>h*.75)break}
+      items.push({t,x:px,y,fs,delay:d});
+    }
+    return true;
+  }
+  const k=S/11;
+  // outline: evenly spaced along the curve
+  let dist=1e9;
+  for(let i=0;i<=600;i++){
+    const[x,y]=P[i];if(i)dist+=Math.hypot(x-P[i-1][0],y-P[i-1][1]);
+    if(dist>=13*k&&add(x,y,46*k,10.5*k,i/600*2.8))dist=0;
+  }
+  const top=Math.min(...P.map(p=>p[1])),bot=Math.max(...P.map(p=>p[1]));
+  // pointed tip on the centre line
+  for(const[t,dy,h]of[['Te amo',38,10],['Ti amo',26,9],['사랑해',14,8]])
+    items.push({t,x:cx,y:bot-dy*k,fs:h*k,delay:2.8});
+  slots.push({x:cx,y:bot-26*k,w:34*k,h:34*k});
+  let n=0;
+  // centre column, so there is no seam between the two halves
+  for(let y=top,m=0;y<bot-45*k;y+=4*k){
+    const w=(m%2?38:52)*k,h=10*k;
+    if(inside(cx-w/2,y)&&inside(cx+w/2,y)&&free(cx,y,w,h)){
+      slots.push({x:cx,y,w,h});g.font=`700 ${h}px -apple-system,Helvetica,Arial,sans-serif`;
+      const t=word();items.push({t,x:cx,y,fs:h*Math.min(1,w/g.measureText(t).width),delay:6+m*.06});m++;
+    }
+  }
+  // scan row by row, big words first, then smaller ones into the gaps
+  for(const[w,h]of[[52,10.5],[42,9.5],[32,8.5],[24,7.5],[17,6.5],[11,5]])
+    for(let y=top+h*k/2;y<bot;y+=1.5*k)
+      for(let x=cx+w*k/2+1;x<cx+16*S;x+=2*k){
+        const ww=w*k,hh=h*k;
+        if(inside(x+ww*.4,y)&&inside(x-ww*.4,y)&&add(x,y,ww,hh,6+(n%90)*.06))n++;
+      }
+}
+function frame(now){
+  const t=window.FIXED??(now-start)/1000;
+  g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.textAlign='center';g.textBaseline='middle';
+  const last=items.reduce((m,o)=>Math.max(m,o.delay),0);
+  const beat=t>last+1?1+.035*Math.pow(Math.max(0,Math.sin((t-last)*5)),6):1;
+  g.save();g.translate(W/2,H*.47);g.scale(beat,beat);g.translate(-W/2,-H*.47);
+  // once the heart is full, words light up white one at a time
+  const STEP=.4,q=t-last-1;
+  const lit=q<0?null:items[(Math.floor(q/STEP)*7919+13)%items.length];
+  const glow=q<0?0:Math.sin(Math.PI*(q%STEP)/STEP);
+  for(const o of items){
+    const a=t-o.delay;if(a<0)continue;
+    const f=o===lit?glow:Math.max(0,1-a/.9);
+    g.globalAlpha=Math.min(1,a/.25);
+    g.fillStyle=`rgb(${224+31*f},${28+227*f},${52+203*f})`;
+    g.font=`700 ${o.fs}px -apple-system,Helvetica,Arial,sans-serif`;
+    g.fillText(o.t,o.x,o.y);
+  }
+  g.restore();g.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+const s=document.getElementById('s');
+s.addEventListener('click',()=>{s.hidden=true;s.style.display='none';build();start=performance.now();requestAnimationFrame(frame)});
+addEventListener('resize',()=>{if(start!==null)build()});
+window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();
+</script>
+</html>
